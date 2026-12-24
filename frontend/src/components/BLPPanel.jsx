@@ -1,13 +1,7 @@
+
 import AccessPanel from "./AccessPanel";
 
-// ─── Partial Order Graph (branched hierarchy) ───
-//       Top Secret
-//           |
-//         Secret
-//         /    \
-// Confidential-A  Confidential-B
-//         \    /
-//       Unclassified
+// Default Bell-LaPadula partial-order graph
 const BLP_GRAPH = {
     "Top Secret": ["Secret"],
     Secret: ["Confidential-A", "Confidential-B"],
@@ -28,14 +22,68 @@ const DEFAULT_ENTITIES = [
     { id: 9, name: "Public", type: "object", level: "Unclassified" },
 ];
 
-export default function BLPPanel() {
+// Find the root and leaf levels of a custom graph
+function getGraphEndpoints(graph) {
+    const levels = Object.keys(graph);
+
+    const childLevels = new Set(
+        Object.values(graph).flat()
+    );
+
+    const rootLevels = levels.filter(
+        (level) => !childLevels.has(level)
+    );
+
+    const leafLevels = levels.filter(
+        (level) => graph[level].length === 0
+    );
+
+    return {
+        root: rootLevels[0] || levels[0],
+        leaf: leafLevels[0] || levels[levels.length - 1],
+    };
+}
+
+export default function BLPPanel({ customGraph }) {
+    const useCustomGraph =
+        customGraph?.model === "blp" &&
+        customGraph?.graph &&
+        Object.keys(customGraph.graph).length > 0;
+
+    const graph = useCustomGraph
+        ? customGraph.graph
+        : BLP_GRAPH;
+
+    const graphLevels = Object.keys(graph);
+
+    const { root, leaf } = getGraphEndpoints(graph);
+
+    // Keep existing entity levels when they exist in the selected graph.
+    // Otherwise, use a valid root or leaf level.
+    const entities = DEFAULT_ENTITIES.map((entity) => {
+        const levelExists = graphLevels.includes(entity.level);
+
+        return {
+            ...entity,
+            level: levelExists
+                ? entity.level
+                : entity.type === "subject"
+                    ? root
+                    : leaf,
+        };
+    });
+
     return (
         <AccessPanel
             model="blp"
             title="Bell-LaPadula Lattice"
-            description="Partial-order confidentiality lattice. Branches under Secret demonstrate partial ordering — Carol and Dave are incomparable, but both dominate Unclassified."
-            graph={BLP_GRAPH}
-            defaultEntities={DEFAULT_ENTITIES}
+            description={
+                useCustomGraph
+                    ? "Using your custom Bell-LaPadula security hierarchy."
+                    : "Partial-order confidentiality lattice. Branches under Secret demonstrate partial ordering — Carol and Dave are incomparable, but both dominate Unclassified."
+            }
+            graph={graph}
+            defaultEntities={entities}
             accent="blue"
             rulesConfig={[
                 ["no_read_up", "No read-up (simple security)"],
